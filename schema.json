@@ -1,0 +1,19 @@
+{
+  "_help": "Column names to look for. First match wins, case is ignored. Add the organisers' names here if a file is not recognised.",
+  "columns": {
+    "feeder": ["METER_CODE", "feeder_code", "feeder_id", "feeder", "fdr_code", "fdr_id", "feeder_no", "meter_id"],
+    "time": ["INTERVAL_END_TIME", "reading_time", "timestamp", "datetime", "date_time", "block_time", "ts", "read_time", "reading_datetime"],
+    "kwh": ["Int-kWh-I", "kwh", "active_energy_kwh", "energy_kwh", "kwh_import", "kwh_imp", "block_kwh", "consumption_kwh"],
+    "voltage": ["voltage", "avg_voltage", "volt", "v_avg", "voltage_r", "vr", "r_phase_voltage"],
+    "pf": ["pf", "power_factor", "avg_pf"],
+    "kvah": ["Int-kVAh-I", "kvah", "kvah_import"],
+    "temp": ["TermTemp", "temperature", "meter_temperature"],
+    "substation": ["substation", "substation_name", "ss_name", "grid_substation", "pss", "pss_name"],
+    "division": ["division", "division_name"],
+    "circle": ["circle", "circle_name"],
+    "mf": ["multiplying_factor", "mf", "multiplication_factor", "multiplying_factor"]
+  },
+  "timestamp_marks": "auto",
+  "multiply_by_mf": false,
+  "kwh_per_unit": 1
+}

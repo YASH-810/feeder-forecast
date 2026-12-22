@@ -1,0 +1,10 @@
+__pycache__/
+.pytest_cache/
+.venv/
+data/
+build/
+*.parquet
+*.db
+*.pptx
+metrics.json
+.claude/

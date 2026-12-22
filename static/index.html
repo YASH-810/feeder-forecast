@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Feeder demand forecast</title>
+<style>
+:root{color-scheme:light;--ink:#1d2547;--soft:#59617c;--line:#d8dce6;--wash:#f3f5f9;--blue:#1f5fa8;--band:#cfdff1;--orange:#d9622b;--grey:#8b92a6;--navy:#232e63;--warn:#8a4b00}
+*{box-sizing:border-box}
+body{margin:0;font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:var(--ink);background:#fff}
+header,main{max-width:1240px;margin:auto;padding:0 24px}
+header{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:end;justify-content:space-between;padding-top:24px;padding-bottom:16px}
+h1{font-size:26px;line-height:1.2;margin:0}
+h2{font-size:20px;margin:0 0 8px}
+p{margin:0 0 10px;max-width:72ch}
+.soft{color:var(--soft)}.small{font-size:14px}
+.banner{background:#fff3e2;color:var(--warn);padding:9px 24px;text-align:center}
+.dates{display:flex;gap:8px;align-items:end}
+label{font-weight:600;font-size:14px;display:block}
+input,select{font:inherit;color:inherit;padding:7px 9px;border:1px solid #858da5;border-radius:5px;background:#fff;max-width:100%}
+button,.button{font:inherit;font-weight:600;background:var(--navy);color:#fff;border:1px solid var(--navy);border-radius:5px;padding:7px 14px;cursor:pointer;text-decoration:none;display:inline-block}
+button:hover,.button:hover{background:#33418a}
+button.plain{background:#fff;color:var(--navy);border-color:#858da5}button.plain:hover{background:var(--wash)}
+button.link{background:none;border:0;padding:0;color:var(--blue);text-align:left;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #f0a24a;outline-offset:2px}
+nav{font-size:15px;margin-bottom:8px;min-height:24px}
+section{margin-bottom:40px}
+.lead h2{font-size:28px;line-height:1.25;margin-bottom:6px;text-wrap:balance}
+.legend{display:flex;flex-wrap:wrap;gap:6px 20px;font-size:14px;color:var(--soft);margin:14px 0 4px}
+.key{display:inline-block;width:18px;height:3px;margin-right:7px;vertical-align:middle}
+.key.area{height:12px}
+svg{display:block;width:100%;height:auto}svg text{font-size:12px;fill:var(--soft)}
+#tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;font-size:13px;padding:7px 10px;border-radius:5px;white-space:pre-line;z-index:5}
+.cols{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:40px;align-items:start}
+.scroll{overflow:auto;max-height:520px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:15px}
+th,td{text-align:right;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td.words,th.words{text-align:left}
+thead th{font-size:13px;color:var(--soft);position:sticky;top:0;background:#fff;vertical-align:bottom}
+.alerts{list-style:none;margin:0;padding:0}
+.alerts li{padding:9px 0;border-bottom:1px solid var(--line);font-size:15px}
+.alerts b{display:block}
+summary{cursor:pointer;font-weight:600;font-size:15px;margin:10px 0}
+.approve{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.approve input{width:84px}
+.error{color:#a3211f;font-weight:600}
+[hidden]{display:none!important}
+@media(max-width:900px){.cols{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:560px){header,main{padding-left:16px;padding-right:16px}.lead h2{font-size:23px}}
+</style>
+</head>
+<body>
+<div class="banner" id="banner" hidden>Demo mode: these are made-up feeders. Do not quote any figure here as a result.</div>
+<header>
+  <div><h1>Feeder demand forecast</h1><div class="soft small" id="who"></div></div>
+  <div class="dates"><button class="plain" id="prev" aria-label="Previous day">‹</button>
+    <div><label for="day">Delivery day</label><input type="date" id="day"></div>
+    <button class="plain" id="next" aria-label="Next day">›</button></div>
+</header>
+<main>
+  <p class="error" id="error" role="alert" hidden></p>
+  <nav id="crumbs" aria-label="Location"></nav>
+  <section class="lead" aria-live="polite"><h2 id="headline">Loading the forecast…</h2><p class="soft" id="basis"></p>
+    <div class="legend" id="legend"></div><div id="chart"></div>
+    <details><summary>Show the 96 blocks as a table</summary><div class="scroll"><table><thead><tr><th>From</th><th>Forecast MW</th><th>Low</th><th>High</th><th>Last week</th><th>Metered</th></tr></thead><tbody id="blocks"></tbody></table></div></details>
+  </section>
+  <div class="cols">
+    <section id="childBox"><h2 id="childTitle"></h2><div class="scroll"><table><thead><tr><th>Name</th><th>MWh</th><th>Peak MW</th><th>Peak at</th><th>Against<br>last week</th><th>Feeders<br>with alerts</th></tr></thead><tbody id="children"></tbody></table></div></section>
+    <section id="reasonBox" hidden><h2>Why this forecast</h2><p id="reasonText"></p><table><thead><tr><th>Factor</th><th>Effect, kWh over the day</th></tr></thead><tbody id="reasons"></tbody></table></section>
+    <section><h2 id="alertTitle">Alerts</h2><p><label for="kind">Show</label><select id="kind"><option value="">All alerts</option><option value="peak">Possible new peak</option><option value="load">Unusual load</option><option value="outage">Outages and shedding</option><option value="data">Bad or missing readings</option></select></p><div class="scroll"><ul class="alerts" id="alerts"></ul></div></section>
+  </div>
+  <section><h2>Approve the schedule</h2><p class="soft" id="scheduleNote"></p>
+    <div class="scroll"><table><thead><tr><th>Division</th><th>Forecast MWh</th><th>Approved MWh</th><th class="words">Decision</th><th></th></tr></thead><tbody id="schedule"></tbody></table></div>
+    <p style="margin-top:14px"><a class="button" id="csv" download>Download schedule (CSV)</a></p></section>
+  <section><h2>How accurate is it?</h2><p class="soft" id="scoreNote"></p>
+    <div class="scroll"><table><thead><tr><th>Validation readings</th><th>Model<br>WAPE</th><th>Same slot<br>last week</th><th>Error cut</th><th>Same slot<br>28 days earlier</th><th>Error cut</th><th>Model MAE<br>kWh</th></tr></thead><tbody id="scores"></tbody></table></div>
+    <p class="soft small" id="scoreMore" style="margin-top:10px"></p></section>
+</main>
+<div id="tip" hidden></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`)
+const num=(x,d=1)=>x==null?"–":x.toLocaleString("en-IN",{minimumFractionDigits:d,maximumFractionDigits:d})
+const at=b=>`${String(b>>2).padStart(2,"0")}:${String(b%4*15).padStart(2,"0")}`
+const nice=d=>new Date(d+"T00:00").toLocaleDateString("en-IN",{weekday:"long",day:"numeric",month:"long",year:"numeric"})
+const signed=x=>x==null?"–":(x>0?"+":x<0?"−":"")+num(Math.abs(x))+"%"
+let info,view,place={level:"network",name:""},ticket=0
+async function api(url,opt){const r=await fetch(location.origin+url,opt),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(Array.isArray(j.detail)?j.detail.map(e=>e.msg.replace("Value error, ","")).join(" "):j.detail||"The server did not answer. Try again.");return j}
+function fail(e){$("error").textContent=e.message;$("error").hidden=false}
+async function load(){
+  const mine=++ticket,day=$("day").value
+  if(!day)return
+  $("error").hidden=true
+  try{
+    const [v,s]=await Promise.all([api(`/api/day/${day}?level=${place.level}&name=${encodeURIComponent(place.name)}`),api(`/api/schedule/${day}`)])
+    if(mine!==ticket)return
+    view=v;draw();schedule(s)
+  }catch(e){if(mine===ticket)fail(e)}
+  $("prev").disabled=day<=info.first_day;$("next").disabled=day>=info.last_day
+}
+function go(level,name){place={level,name};load();scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
+const link=(level,name,text=name)=>`<button class="link" data-level="${level}" data-name="${esc(name)}">${esc(text)}</button>`
+document.addEventListener("click",e=>{const b=e.target.closest("[data-level]");if(b)go(b.dataset.level,b.dataset.name)})
+function draw(){
+  const v=view,top=v.level==="network"
+  $("crumbs").innerHTML=top?"All feeders":[link("network","","All feeders"),...v.parents.map(p=>link(p.level,p.name)),esc(v.name)].join(" / ")
+  $("headline").textContent=`${num(v.mwh)} MWh on ${nice(v.day)}, peaking at ${num(v.peak_mw)} MW at ${v.peak_time}`
+  const vs=v.change_pct==null?"":` That is ${num(Math.abs(v.change_pct))}% ${v.change_pct<0?"below":"above"} the last known ${new Date(v.day+"T00:00").toLocaleDateString("en-IN",{weekday:"long"})}.`
+  $("basis").textContent=`${v.festival?v.festival+". ":""}Uses readings up to ${nice(v.known_until)}, ${v.lead} days before delivery. The peak could reach ${num(v.peak_high_mw)} MW.${vs}`
+  $("legend").innerHTML=`<span><i class="key" style="background:var(--blue)"></i>Forecast</span><span><i class="key area" style="background:var(--band)"></i>Likely range (held ${num(info.metrics.scores[v.lead<=7?"day_ahead":"month_ahead"].range_coverage_pct,0)}% of readings in testing)</span>${v.last_week?'<span><i class="key" style="background:repeating-linear-gradient(90deg,var(--grey) 0 5px,transparent 5px 8px)"></i>Same weekday, last known</span>':'<span>No comparison with last week: too many of these feeders have no reading then</span>'}${v.actual?'<span><i class="key" style="background:var(--orange)"></i>Metered</span>':""}`
+  chart(v)
+  $("blocks").innerHTML=v.mid.map((m,i)=>`<tr><td>${at(i)}</td><td>${num(m,2)}</td><td>${num(v.low[i],2)}</td><td>${num(v.high[i],2)}</td><td>${num(v.last_week?.[i],2)}</td><td>${num(v.actual?.[i],2)}</td></tr>`).join("")
+  const feeder=v.level==="feeder"
+  $("childBox").hidden=feeder;$("reasonBox").hidden=!feeder
+  if(feeder){
+    $("reasonText").textContent=v.reasons.length?`The forecast is ${num(v.mwh)} MWh. This feeder's 28-day average is ${num(v.average_mwh)} MWh a day. The model's own factors explain the difference.`:"This feeder has no load in the last 28 days, so there is nothing to explain."
+    $("reasons").innerHTML=v.reasons.map(r=>`<tr><td>${esc(r.factor)}</td><td>${r.kwh>0?"+":r.kwh<0?"−":""}${num(Math.abs(r.kwh),0)}</td></tr>`).join("")
+  }else{
+    $("childTitle").textContent={circle:"Circles",division:"Divisions",substation:"Substations",feeder:"Feeders"}[v.children[0].level]
+    $("children").innerHTML=v.children.map(c=>`<tr><td>${link(c.level,c.name)}</td><td>${num(c.mwh)}</td><td>${num(c.peak_mw,2)}</td><td>${c.peak_time}</td><td>${signed(c.change_pct)}</td><td>${c.alert_feeders} of ${c.feeders}</td></tr>`).join("")
+  }
+  alerts()
+}
+function alerts(){
+  const kind=$("kind").value,list=view.alerts.filter(a=>!kind||a.kind===kind),show=list.slice(0,200)
+  $("alertTitle").textContent=`${list.length} alert${list.length===1?"":"s"}`
+  $("alerts").innerHTML=show.map(a=>`<li>${link("feeder",a.feeder)} <span class="soft small">${esc(a.substation)}</span><br>${esc(a.text)}</li>`).join("")+(list.length>200?`<li class="soft">Showing the first 200. Open a circle or division to narrow the list.</li>`:"")||'<li class="soft">Nothing unusual here.</li>'
+}
+$("kind").onchange=alerts
+function chart(v){
+  const W=1190,H=340,L=52,R=12,T=14,B=30,all=[...v.high,...(v.last_week||[]),...(v.actual||[])].filter(x=>x!=null)
+  const raw=Math.max(...all,.001)/5,mag=10**Math.floor(Math.log10(raw)),step=[1,2,2.5,5,10].map(k=>k*mag).find(s=>s>=raw),max=step*Math.ceil(Math.max(...all,.001)/step)
+  const x=i=>L+(W-L-R)*i/95,y=m=>T+(H-T-B)*(1-m/max)
+  const line=a=>{let pen=false,s="";a.forEach((m,i)=>{if(m==null){pen=false;return}s+=`${pen?"L":"M"}${x(i).toFixed(1)} ${y(m).toFixed(1)}`;pen=true});return s}
+  const band=line(v.high)+v.low.map((m,i)=>[m,i]).reverse().map(([m,i])=>`L${x(i).toFixed(1)} ${y(m).toFixed(1)}`).join("")+"Z"
+  let grid="";for(let t=0;t<=max+step/9;t+=step)grid+=`<line x1="${L}" x2="${W-R}" y1="${y(t)}" y2="${y(t)}" stroke="#e4e7ee"/><text x="${L-8}" y="${y(t)+4}" text-anchor="end">${+t.toFixed(4)}</text>`
+  for(let h=0;h<24;h+=3)grid+=`<text x="${x(h*4)}" y="${H-8}" text-anchor="middle">${at(h*4)}</text>`
+  const p=v.mid.indexOf(Math.max(...v.mid)),end=p>80
+  $("chart").innerHTML=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Demand in MW for each 15-minute block. The table below holds the same figures.">${grid}<text x="${L}" y="10">MW</text>
+  <path d="${band}" fill="var(--band)"/>${v.last_week?`<path d="${line(v.last_week)}" fill="none" stroke="var(--grey)" stroke-width="1.5" stroke-dasharray="5 3"/>`:""}
+  ${v.actual?`<path d="${line(v.actual)}" fill="none" stroke="var(--orange)" stroke-width="2"/>`:""}<path d="${line(v.mid)}" fill="none" stroke="var(--blue)" stroke-width="2.5"/>
+  <circle cx="${x(p)}" cy="${y(v.mid[p])}" r="5" fill="var(--blue)" stroke="#fff" stroke-width="2"/>
+  <line id="hair" y1="${T}" y2="${H-B}" stroke="var(--ink)" visibility="hidden"/></svg>`
+  const svg=$("chart").firstChild,hair=svg.querySelector("#hair"),tip=$("tip")
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(95,Math.round(((e.clientX-r.left)/r.width*W-L)/(W-L-R)*95)))
+    hair.setAttribute("x1",x(i));hair.setAttribute("x2",x(i));hair.setAttribute("visibility","visible")
+    tip.textContent=`${at(i)}\nForecast ${num(v.mid[i],2)} MW\nRange ${num(v.low[i],2)} to ${num(v.high[i],2)}${v.last_week?`\nLast week ${num(v.last_week[i],2)}`:""}${v.actual?`\nMetered ${num(v.actual[i],2)}`:""}`
+    tip.hidden=false;tip.style.top=e.clientY+14+"px";tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+"px"}
+  svg.onpointerleave=()=>{tip.hidden=true;hair.setAttribute("visibility","hidden")}
+}
+function schedule(s){
+  const can=info.user==="planner"&&s.open
+  $("scheduleNote").textContent=!s.open?"This day has already been metered. Pick a later day to approve a schedule.":can?"Accept each division's forecast, or change it by a percentage and say why. Every decision is kept on record.":"You can view decisions. Sign in as planner to approve."
+  $("schedule").innerHTML=s.divisions.map((d,i)=>{const a=d.approval
+    return `<tr><td>${link("division",d.name)}</td><td>${num(d.mwh)}</td><td>${a?num(a.mwh):"–"}</td><td class="words">${a?`${esc(a.reason)}${a.adjust_pct?`, ${signed(a.adjust_pct)}`:""}<div class="soft small">${esc(a.user)}, ${new Date(a.at.replace(" ","T")+"Z").toLocaleString("en-IN",{dateStyle:"medium",timeStyle:"short"})}${a.note?`. ${esc(a.note)}`:""}</div>`:'<span class="soft">Not approved yet</span>'}</td>
+    <td>${can?`<form class="approve" data-division="${esc(d.name)}"><input name="pct" type="number" min="-30" max="30" step="0.5" value="0" required aria-label="Change in percent for ${esc(d.name)}" title="Change in percent"><select name="reason" aria-label="Reason for ${esc(d.name)}">${Object.entries(info.reasons).map(([k,t])=>`<option value="${k}">${esc(t)}</option>`).join("")}</select><input name="note" style="width:130px" maxlength="300" placeholder="Note" aria-label="Note for ${esc(d.name)}"><button>${a?"Approve again":"Approve"}</button></form>`:""}</td></tr>`}).join("")
+  $("csv").href=`/api/schedule/${s.day}/csv`
+}
+$("schedule").onsubmit=async e=>{
+  e.preventDefault();const f=e.target,day=$("day").value;$("error").hidden=true
+  f.querySelector("button").disabled=true
+  try{
+    await api(`/api/schedule/${day}`,{method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify({division:f.dataset.division,adjust_pct:+f.pct.value,reason:f.reason.value,note:f.note.value})})
+    const s=await api(`/api/schedule/${day}`);if(day===$("day").value)schedule(s)
+  }catch(x){f.querySelector("button").disabled=false;let m=f.querySelector(".error");if(!m){m=document.createElement("div");m.className="error small";m.setAttribute("role","alert");f.append(m)}m.textContent=x.message}
+}
+function scores(){
+  const m=info.metrics,pct=x=>x==null?"–":num(x)+"%"
+  const row=(t,s)=>s?`<tr><td>${esc(t)}</td><td><b>${pct(s.model_wape_pct)}</b></td><td>${pct(s.same_slot_last_week.wape_pct)}</td><td>${pct(s.same_slot_last_week.improvement_pct)}</td><td>${pct(s.same_slot_28_days_earlier.wape_pct)}</td><td>${pct(s.same_slot_28_days_earlier.improvement_pct)}</td><td>${num(s.model_mae_kwh,3)}</td></tr>`:""
+  const name={all:"all readings",evening_peak_18_to_22:"18:00 to 22:00",busiest_10_blocks_of_each_day:"busiest 2½ hours a day",festival_days:"festival days",feeder_days_with_an_outage:"days with an outage",feeders_with_gaps_before:"feeders with gaps",first_week:"first week ahead",after_first_week:"after the first week"}
+  $("scoreNote").textContent=`Scored on ${nice(m.validation_days[0])} to ${nice(m.validation_days[1])}, which the scored model never saw. WAPE is the error as a share of the load; lower is better. The organisers score October against the same slot 28 days earlier. The target is ${m.target_improvement_pct}% less error. Month ahead is the October task: every day forecast from the last day before the month.`
+  $("scores").innerHTML=[["day_ahead","Day-ahead"],["month_ahead","Month ahead"]].map(([k,t])=>Object.entries(name).map(([s,n])=>row(`${t}, ${n}`,m.scores[k][s])).join("")).join("")
+  const d=m.scores.day_ahead,mo=m.scores.month_ahead
+  $("scoreMore").textContent=`Ranges held ${num(d.range_coverage_pct)}% of later readings day-ahead and ${num(mo.range_coverage_pct)}% month ahead (aim: 80%).${d.daily_peak?` Day-ahead, each feeder's daily peak came within an hour of the forecast peak on ${num(d.daily_peak.time_within_1_hour_pct)}% of days, and its size was off by ${num(d.daily_peak.size_wape_pct)}%.`:""} Forecasting one day for ${num(m.feeders,0)} feeders took ${num(m.one_day_forecast_seconds,1)} seconds.${info.mf_applied?" Loads on this page are meter readings times each feeder's multiplying factor, which the utility has not confirmed; scores use the readings as metered.":""}`
+}
+const shift=n=>{const d=new Date($("day").value+"T00:00Z");d.setUTCDate(d.getUTCDate()+n);$("day").value=d.toISOString().slice(0,10);load()}
+$("prev").onclick=()=>shift(-1);$("next").onclick=()=>shift(1);$("day").onchange=load
+api("/api/info").then(i=>{info=i;$("banner").hidden=!i.metrics.synthetic
+  $("who").textContent=`Signed in as ${i.user}. Readings end on ${nice(i.last_reading)}.`
+  $("day").min=i.first_day;$("day").max=i.last_day;$("day").value=i.last_reading;scores();shift(2)}).catch(fail)
+</script>
+</body>
+</html>
